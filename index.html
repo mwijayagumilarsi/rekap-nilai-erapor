@@ -380,41 +380,42 @@
     document.getElementById('hasilContainer').innerHTML = html;
   }
 
-      function exportExcel() {
+  function exportExcel() {
     if (!hasilAkhirData.length) {
       alert("Belum ada data rekap untuk diunduh. Klik 'Hitung & Gabungkan Nilai' terlebih dahulu.");
       return;
     }
 
-    const bersih = hasilAkhirData.map(({ _valid, ...rest }) => rest);
-    const headers = Object.keys(bersih[0]);
+    try {
+      const bersih = hasilAkhirData.map(({ _valid, ...rest }) => rest);
+      const headers = Object.keys(bersih[0]);
 
-    const escapeXml = (val) =>
-      String(val ?? "")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
+      const escapeXml = (val) =>
+        String(val ?? "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
 
-    const headerCells = headers
-      .map((h) => `<Cell><Data ss:Type="String">${escapeXml(h)}</Data></Cell>`)
-      .join("");
+      const headerCells = headers
+        .map((h) => `<Cell><Data ss:Type="String">${escapeXml(h)}</Data></Cell>`)
+        .join("");
 
-    const bodyRows = bersih
-      .map((row) => {
-        const cells = headers
-          .map((h) => {
-            const val = row[h];
-            const isNum = typeof val === "number" && !Number.isNaN(val);
-            const type = isNum ? "Number" : "String";
-            return `<Cell><Data ss:Type="${type}">${escapeXml(val)}</Data></Cell>`;
-          })
-          .join("");
-        return `<Row>${cells}</Row>`;
-      })
-      .join("");
+      const bodyRows = bersih
+        .map((row) => {
+          const cells = headers
+            .map((h) => {
+              const val = row[h];
+              const isNum = typeof val === "number" && !Number.isNaN(val);
+              const type = isNum ? "Number" : "String";
+              return `<Cell><Data ss:Type="${type}">${escapeXml(val)}</Data></Cell>`;
+            })
+            .join("");
+          return `<Row>${cells}</Row>`;
+        })
+        .join("");
 
-    const xmlContent = `<?xml version="1.0" encoding="UTF-8"?>
+      const xmlContent = `<?xml version="1.0" encoding="UTF-8"?>
 <?mso-application progid="Excel.Sheet"?>
 <Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet"
   xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">
@@ -426,19 +427,22 @@
   </Worksheet>
 </Workbook>`;
 
-    const blob = new Blob([xmlContent], {
-      type: "application/vnd.ms-excel;charset=utf-8;"
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "Hasil_Rekap_ERapor.xls";
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+      const blob = new Blob([xmlContent], {
+        type: "application/vnd.ms-excel;charset=utf-8;"
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "Hasil_Rekap_ERapor.xls";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      console.error("Gagal mengunduh Excel:", err);
+      alert("Terjadi kesalahan saat membuat file Excel: " + err.message);
+    }
   }
-
 
 </script>
 
