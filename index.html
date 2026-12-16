@@ -380,41 +380,65 @@
     document.getElementById('hasilContainer').innerHTML = html;
   }
 
-    function exportExcel() {
+      function exportExcel() {
     if (!hasilAkhirData.length) {
       alert("Belum ada data rekap untuk diunduh. Klik 'Hitung & Gabungkan Nilai' terlebih dahulu.");
       return;
     }
 
-    try {
-      if (typeof XLSX === "undefined") {
-        alert("Library Excel (xlsx.full.min.js) belum termuat. Silakan refresh halaman.");
-        return;
-      }
+    const bersih = hasilAkhirData.map(({ _valid, ...rest }) => rest);
+    const headers = Object.keys(bersih[0]);
 
-      const bersih = hasilAkhirData.map(({ _valid, ...rest }) => rest);
-      const ws = XLSX.utils.json_to_sheet(bersih);
-      const wb = XLSX.utils.book_new();
-      XLSX.book_append_sheet(wb, ws, "Rekap_ERapor");
+    const escapeXml = (val) =>
+      String(val ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
 
-      const wbout = XLSX.write(wb, { bookType: "xlsx", type: "array" });
-      const blob = new Blob([wbout], {
-        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-      });
+    const headerCells = headers
+      .map((h) => `<Cell><Data ss:Type="String">${escapeXml(h)}</Data></Cell>`)
+      .join("");
 
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = "Hasil_Rekap_ERapor.xlsx";
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-    } catch (err) {
-      console.error("Gagal mengunduh Excel:", err);
-      alert("Terjadi kesalahan saat membuat file Excel: " + err.message);
-    }
+    const bodyRows = bersih
+      .map((row) => {
+        const cells = headers
+          .map((h) => {
+            const val = row[h];
+            const isNum = typeof val === "number" && !Number.isNaN(val);
+            const type = isNum ? "Number" : "String";
+            return `<Cell><Data ss:Type="${type}">${escapeXml(val)}</Data></Cell>`;
+          })
+          .join("");
+        return `<Row>${cells}</Row>`;
+      })
+      .join("");
+
+    const xmlContent = `<?xml version="1.0" encoding="UTF-8"?>
+<?mso-application progid="Excel.Sheet"?>
+<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet"
+  xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">
+  <Worksheet ss:Name="Rekap_ERapor">
+    <Table>
+      <Row>${headerCells}</Row>
+      ${bodyRows}
+    </Table>
+  </Worksheet>
+</Workbook>`;
+
+    const blob = new Blob([xmlContent], {
+      type: "application/vnd.ms-excel;charset=utf-8;"
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "Hasil_Rekap_ERapor.xls";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
+
 
 </script>
 
