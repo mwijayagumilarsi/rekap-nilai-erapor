@@ -380,14 +380,42 @@
     document.getElementById('hasilContainer').innerHTML = html;
   }
 
-  function exportExcel() {
-    if (!hasilAkhirData.length) return;
-    const bersih = hasilAkhirData.map(({ _valid, ...rest }) => rest);
-    const ws = XLSX.utils.json_to_sheet(bersih);
-    const wb = XLSX.utils.book_new();
-    XLSX.book_append_sheet(wb, ws, "Rekap_ERapor");
-    XLSX.writeFile(wb, "Hasil_Rekap_ERapor.xlsx");
+    function exportExcel() {
+    if (!hasilAkhirData.length) {
+      alert("Belum ada data rekap untuk diunduh. Klik 'Hitung & Gabungkan Nilai' terlebih dahulu.");
+      return;
+    }
+
+    try {
+      if (typeof XLSX === "undefined") {
+        alert("Library Excel (xlsx.full.min.js) belum termuat. Silakan refresh halaman.");
+        return;
+      }
+
+      const bersih = hasilAkhirData.map(({ _valid, ...rest }) => rest);
+      const ws = XLSX.utils.json_to_sheet(bersih);
+      const wb = XLSX.utils.book_new();
+      XLSX.book_append_sheet(wb, ws, "Rekap_ERapor");
+
+      const wbout = XLSX.write(wb, { bookType: "xlsx", type: "array" });
+      const blob = new Blob([wbout], {
+        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+      });
+
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "Hasil_Rekap_ERapor.xlsx";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      console.error("Gagal mengunduh Excel:", err);
+      alert("Terjadi kesalahan saat membuat file Excel: " + err.message);
+    }
   }
+
 </script>
 
 </body>
