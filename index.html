@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Rekap Nilai E-Rapor (Fleksibel & Offline)</title>
+  <script src="xlsx.full.min.js"></script>
+  <style>
+    * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, sans-serif; }
+    body { background: #f4f6f9; color: #1e293b; margin: 0; padding: 24px; }
+    .container { max-width: 1080px; margin: auto; background: #fff; padding: 24px; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.06); }
+    h1 { margin-top: 0; font-size: 1.5rem; color: #0f172a; }
+    .subtitle { color: #64748b; font-size: 0.9rem; margin-bottom: 20px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin-bottom: 18px; }
+    .card { border: 1px solid #cbd5e1; padding: 16px; border-radius: 8px; background: #f8fafc; }
+    .mapping-panel { border: 1px solid #bfdbfe; background: #eff6ff; padding: 16px; border-radius: 8px; margin-bottom: 20px; display: none; }
+    .mapping-panel h3 { margin: 0 0 12px 0; font-size: 1rem; color: #1e3a8a; }
+    label { display: block; font-weight: 600; margin-bottom: 6px; font-size: 0.88rem; }
+    input[type="file"], input[type="number"], select { width: 100%; padding: 8px; border: 1px solid #94a3b8; border-radius: 6px; background: #fff; }
+    .bobot-box { display: flex; gap: 10px; align-items: center; }
+    .btn-group { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; }
+    button { padding: 10px 18px; border: none; border-radius: 6px; font-weight: 600; cursor: pointer; font-size: 0.95rem; }
+    .btn-primary { background: #2563eb; color: #fff; }
+    .btn-primary:hover { background: #1d4ed8; }
+    .btn-success { background: #16a34a; color: #fff; }
+    .btn-success:hover { background: #15803d; }
+    .btn-success:disabled { background: #94a3b8; cursor: not-allowed; }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 0.9rem; }
+    th, td { border: 1px solid #cbd5e1; padding: 9px 10px; text-align: left; }
+    th { background: #e2e8f0; font-weight: 600; }
+    .warning { background: #fef2f2; color: #b91c1c; font-weight: 600; }
+    .center { text-align: center; }
+    .hint { font-size: 0.8rem; color: #475569; margin-top: 6px; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <h1><center>📊 Web Rekap Nilai E-Rapor</center></h1>
+  <p class="subtitle"><center>Mendukung file gabungan lintas kelas, nilai rata seragam via textbox, dan pengaturan bobot nilai.</center></p>
+
+  <div class="grid">
+    <div class="card">
+      <label for="fileUjian">1. File Excel Nilai Ujian</label>
+      <input type="file" id="fileUjian" accept=".xlsx, .xls, .csv" />
+      <div class="hint" id="infoUjian">Belum ada file dipilih</div>
+    </div>
+
+    <div class="card">
+      <label for="sumberTambahan">2. File Excel Nilai Tambahan (Praktik dan Sebagainya) </label>
+      <select id="sumberTambahan" onchange="toggleSumberTambahan()" style="margin-bottom: 10px;">
+        <option value="excel">Upload File Excel (bisa 1 kelas/gabungan antar kelas)</option>
+        <option value="rata">Nilai Rata Sama untuk Semua Siswa</option>
+      </select>
+
+      <div id="boxUploadTambahan">
+        <input type="file" id="filePraktik" accept=".xlsx, .xls, .csv" />
+        <div class="hint" id="infoPraktik">Belum ada file dipilih</div>
+      </div>
+
+      <div id="boxNilaiRata" class="hidden">
+        <label for="nilaiRataSemua" style="font-size: 0.82rem;">Masukkan Nilai Rata (0 - 100)</label>
+        <input type="number" id="nilaiRataSemua" value="80" min="0" max="100" step="0.01" />
+        <div class="hint">Nilai ini akan diterapkan ke seluruh siswa pada file ujian.</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <label>3. Bobot Perhitungan (%)</label>
+      <div class="bobot-box">
+        <div>
+          <small>Ujian (%)</small>
+          <input type="number" id="bobotUjian" value="" min="0" max="" />
+        </div>
+        <div>
+          <small>Praktik / Tambahan (%)</small>
+          <input type="number" id="bobotPraktik" value="" min="0" max="" />
+        </div>
+      </div>
+      <div class="hint">Contoh: Ujian 60% + Praktik 40%.</div>
+    </div>
+  </div>
+
+  <!-- Panel Pemetaan Kolom -->
+  <div class="mapping-panel" id="mappingPanel">
+    <h3>🧭 Penyesuaian Kolom (Otomatis Terdeteksi — Bisa Diubah Manual)</h3>
+    <div class="grid" style="margin-bottom: 0;">
+      <div>
+        <label for="colIdUjian">Kolom Kunci Cocok (File Ujian)</label>
+        <select id="colIdUjian"></select>
+      </div>
+      <div>
+        <label for="colNamaUjian">Kolom Nama Siswa (File Ujian)</label>
+        <select id="colNamaUjian"></select>
+      </div>
+      <div>
+        <label for="colNilaiUjian">Kolom Nilai Ujian</label>
+        <select id="colNilaiUjian"></select>
+      </div>
+      <div id="mapKolomPraktikGroup">
+        <label for="colIdPraktik">Kolom Kunci Cocok (File Praktik)</label>
+        <select id="colIdPraktik"></select>
+      </div>
+      <div id="mapNilaiPraktikGroup">
+        <label for="colNilaiPraktik">Kolom Nilai Praktik / Tambahan</label>
+        <select id="colNilaiPraktik"></select>
+      </div>
+    </div>
+  </div>
+
+  <div class="btn-group">
+    <button class="btn-primary" onclick="prosesRekap()">⚙️ Hitung & Gabungkan Nilai</button>
+    <button class="btn-success" id="btnExport" onclick="exportExcel()" disabled>📥 Download Excel Siap E-Rapor</button>
+  </div>
+
+  <div id="hasilContainer"></div>
+</div>
+
+<script>
+  let parsedUjian = { headers: [], rows: [] };
+  let parsedPraktik = { headers: [], rows: [] };
+  let hasilAkhirData = [];
+
+  function toggleSumberTambahan() {
+    const mode = document.getElementById('sumberTambahan').value;
+    const isExcel = mode === 'excel';
+
+    document.getElementById('boxUploadTambahan').classList.toggle('hidden', !isExcel);
+    document.getElementById('boxNilaiRata').classList.toggle('hidden', isExcel);
+    document.getElementById('mapKolomPraktikGroup').classList.toggle('hidden', !isExcel);
+    document.getElementById('mapNilaiPraktikGroup').classList.toggle('hidden', !isExcel);
+
+    // Tampilkan panel pemetaan kolom jika file ujian sudah ada dan memakai mode nilai rata
+    if (parsedUjian.headers.length && (!isExcel || parsedPraktik.headers.length)) {
+      document.getElementById('mappingPanel').style.display = 'block';
+    } else if (isExcel && !parsedPraktik.headers.length) {
+      document.getElementById('mappingPanel').style.display = 'none';
+    }
+  }
+
+  function parseSheetFlexible(workbook) {
+    const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+    const rawRows = XLSX.utils.sheet_to_json(firstSheet, { header: 1, defval: "" });
+
+    let bestRowIndex = 0;
+    let bestScore = -1;
+
+    rawRows.slice(0, 15).forEach((row, idx) => {
+      const nonEmpty = row.filter(cell => String(cell).trim() !== "");
+      const hasText = nonEmpty.some(cell => isNaN(Number(String(cell).trim())));
+      const score = (nonEmpty.length >= 2 && hasText) ? nonEmpty.length : -1;
+      if (score > bestScore) {
+        bestScore = score;
+        bestRowIndex = idx;
+      }
+    });
+
+    const rawHeader = rawRows[bestRowIndex] || [];
+    const headers = rawHeader.map((h, i) => String(h).trim() || `Kolom_${i + 1}`);
+    const dataRows = [];
+
+    for (let r = bestRowIndex + 1; r < rawRows.length; r++) {
+      const rowArr = rawRows[r];
+      const hasAnyValue = rowArr.some(cell => String(cell).trim() !== "");
+      if (!hasAnyValue) continue;
+
+      const obj = {};
+      headers.forEach((colName, cIdx) => {
+        obj[colName] = rowArr[cIdx] !== undefined ? rowArr[cIdx] : "";
+      });
+      dataRows.push(obj);
+    }
+
+    return { headers, rows: dataRows, headerRow: bestRowIndex + 1 };
+  }
+
+  function bacaFileExcel(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const data = new Uint8Array(e.target.result);
+          const workbook = XLSX.read(data, { type: 'array' });
+          resolve(parseSheetFlexible(workbook));
+        } catch (err) {
+          reject(err);
+        }
+      };
+      reader.onerror = reject;
+      reader.readAsArrayBuffer(file);
+    });
+  }
+
+  function isiDropdown(selectId, headers, kataKunciPrioritas) {
+    const sel = document.getElementById(selectId);
+    sel.innerHTML = "";
+    headers.forEach(h => {
+      const opt = document.createElement("option");
+      opt.value = h;
+      opt.textContent = h;
+      sel.appendChild(opt);
+    });
+
+    for (let kunci of kataKunciPrioritas) {
+      const match = headers.find(h => h.toLowerCase().includes(kunci.toLowerCase()));
+      if (match) {
+        sel.value = match;
+        break;
+      }
+    }
+  }
+
+  document.getElementById('fileUjian').addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    parsedUjian = await bacaFileExcel(file);
+    document.getElementById('infoUjian').textContent = `Header baris ke-${parsedUjian.headerRow} (${parsedUjian.rows.length} siswa)`;
+
+    isiDropdown('colIdUjian', parsedUjian.headers, ['nomor peserta', 'nisn', 'nis', 'id']);
+    isiDropdown('colNamaUjian', parsedUjian.headers, ['nama peserta', 'nama siswa', 'nama']);
+    isiDropdown('colNilaiUjian', parsedUjian.headers, ['nilai', 'skor', 'sumatif']);
+
+    const mode = document.getElementById('sumberTambahan').value;
+    if (mode === 'rata' || parsedPraktik.headers.length) {
+      document.getElementById('mappingPanel').style.display = 'block';
+    }
+  });
+
+  document.getElementById('filePraktik').addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    parsedPraktik = await bacaFileExcel(file);
+    document.getElementById('infoPraktik').textContent = `Header baris ke-${parsedPraktik.headerRow} (${parsedPraktik.rows.length} baris data)`;
+
+    isiDropdown('colIdPraktik', parsedPraktik.headers, ['nomor peserta', 'nisn', 'nis', 'id']);
+    isiDropdown('colNilaiPraktik', parsedPraktik.headers, ['nilai praktik', 'praktik', 'nilai', 'skor']);
+
+    if (parsedUjian.headers.length && parsedPraktik.headers.length) {
+      document.getElementById('mappingPanel').style.display = 'block';
+    }
+  });
+
+  function normalisasiKunci(val) {
+    return String(val || "").trim().toLowerCase().replace(/\s+/g, " ");
+  }
+
+  function prosesRekap() {
+    const modeTambahan = document.getElementById('sumberTambahan').value;
+
+    if (!parsedUjian.rows.length) {
+      alert("Silakan unggah File Excel Nilai Ujian terlebih dahulu.");
+      return;
+    }
+
+    if (modeTambahan === 'excel' && !parsedPraktik.rows.length) {
+      alert("Silakan unggah File Excel Nilai Praktik / Tambahan, atau ubah sumber ke 'Nilai Rata Sama'.");
+      return;
+    }
+
+    const colIdU = document.getElementById('colIdUjian').value;
+    const colNamaU = document.getElementById('colNamaUjian').value;
+    const colNilaiU = document.getElementById('colNilaiUjian').value;
+
+    const bobotU = parseFloat(document.getElementById('bobotUjian').value) || 0;
+    const bobotP = parseFloat(document.getElementById('bobotPraktik').value) || 0;
+
+    let mapPraktik = new Map();
+    let nilaiRataSeragam = 0;
+
+    if (modeTambahan === 'excel') {
+      const colIdP = document.getElementById('colIdPraktik').value;
+      const colNilaiP = document.getElementById('colNilaiPraktik').value;
+
+      parsedPraktik.rows.forEach(row => {
+        const kunci = normalisasiKunci(row[colIdP]);
+        const nilaiP = parseFloat(String(row[colNilaiP]).replace(",", "."));
+        if (kunci && !isNaN(nilaiP)) {
+          mapPraktik.set(kunci, nilaiP);
+        }
+      });
+    } else {
+      nilaiRataSeragam = parseFloat(String(document.getElementById('nilaiRataSemua').value).replace(",", ".")) || 0;
+    }
+
+    hasilAkhirData = parsedUjian.rows.map((row, idx) => {
+      const idAsli = String(row[colIdU] || "").trim();
+      const namaAsli = String(row[colNamaU] || "").trim();
+      const kunciCocok = normalisasiKunci(idAsli || namaAsli);
+
+      const nilaiU = parseFloat(String(row[colNilaiU]).replace(",", ".")) || 0;
+
+      let ditemukan = true;
+      let nilaiP = nilaiRataSeragam;
+
+      if (modeTambahan === 'excel') {
+        ditemukan = mapPraktik.has(kunciCocok);
+        nilaiP = ditemukan ? mapPraktik.get(kunciCocok) : 0;
+      }
+
+      const nilaiAkhir = Math.round((nilaiU * (bobotU / 100)) + (nilaiP * (bobotP / 100)));
+
+      return {
+        No: idx + 1,
+        ID_Peserta: idAsli || "-",
+        Nama_Siswa: namaAsli || "-",
+        Nilai_Ujian: nilaiU,
+        Nilai_Praktik: ditemukan ? nilaiP : "TIDAK DITEMUKAN",
+        Nilai_Akhir_ERapor: nilaiAkhir,
+        _valid: ditemukan
+      };
+    });
+
+    tampilkanTabel(hasilAkhirData);
+    document.getElementById('btnExport').disabled = false;
+  }
+
+  function tampilkanTabel(data) {
+    let html = `
+      <table>
+        <thead>
+          <tr>
+            <th class="center">No</th>
+            <th>Nomor / ID</th>
+            <th>Nama Siswa</th>
+            <th class="center">Nilai Ujian</th>
+            <th class="center">Nilai Praktik / Tambahan</th>
+            <th class="center">Nilai Akhir (E-Rapor)</th>
+          </tr>
+        </thead>
+        <tbody>
+    `;
+
+    data.forEach(item => {
+      html += `
+        <tr class="${item._valid ? "" : "warning"}">
+          <td class="center">${item.No}</td>
+          <td>${item.ID_Peserta}</td>
+          <td>${item.Nama_Siswa}</td>
+          <td class="center">${item.Nilai_Ujian}</td>
+          <td class="center">${item.Nilai_Praktik}</td>
+          <td class="center"><strong>${item.Nilai_Akhir_ERapor}</strong></td>
+        </tr>
+      `;
+    });
+
+    html += `</tbody></table>`;
+    document.getElementById('hasilContainer').innerHTML = html;
+  }
+
+  function exportExcel() {
+    if (!hasilAkhirData.length) return;
+    const bersih = hasilAkhirData.map(({ _valid, ...rest }) => rest);
+    const ws = XLSX.utils.json_to_sheet(bersih);
+    const wb = XLSX.utils.book_new();
+    XLSX.book_append_sheet(wb, ws, "Rekap_ERapor");
+    XLSX.writeFile(wb, "Hasil_Rekap_ERapor.xlsx");
+  }
+</script>
+
+</body>
+</html>
