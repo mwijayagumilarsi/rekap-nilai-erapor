@@ -1,4 +1,4 @@
-const CACHE_NAME = "rekap-erapor-v1";
+const CACHE_NAME = "rekap-erapor-v2";
 const ASSETS = [
   "./",
   "./index.html",
